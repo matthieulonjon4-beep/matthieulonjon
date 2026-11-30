@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Matthieu Lonjon</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=IBM+Plex+Mono:ital,wght@0,300;1,300&family=Inter:wght@300;400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f9f9f7;
+      --ink-opacity: 0.72;
+      --ink: rgba(0, 0, 0, var(--ink-opacity));
+      --ink-strong: rgba(0, 0, 0, 0.94);
+      --ink-muted: rgba(0, 0, 0, calc(var(--ink-opacity) * 0.58));
+      --font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --weight: 300;
+      --nav-size: 15px;
+      --body-size: 14.5px;
+      --caption-size: 12.5px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg); color: var(--ink);
+      font-family: var(--font); font-weight: var(--weight);
+      letter-spacing: 0.018em; -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+    header {
+      position: fixed; top: 0; left: 0; z-index: 20;
+      display: flex; gap: 36px; padding: 28px 36px;
+    }
+    header button {
+      background: none; border: none; padding: 0 0 2px; cursor: pointer;
+      font: inherit; font-size: var(--nav-size); color: var(--ink);
+      position: relative; transition: color .2s;
+    }
+    header button:hover, header button.active { color: var(--ink-strong); }
+    header button.active::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: -1px;
+      height: 1px; background: rgba(0, 0, 0, calc(var(--ink-opacity) * 0.8));
+    }
+    main {
+      width: 100%; height: 100dvh; display: flex;
+      align-items: center; justify-content: center; position: relative;
+      user-select: none;
+    }
+
+    /* Couche des petits dessins vivants (doux, fluides et cliquables) */
+    #sketch-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 8;
+      overflow: hidden;
+    }
+    .sketch {
+      position: absolute;
+      mix-blend-mode: multiply;
+      filter: grayscale(1) contrast(1.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 1.1s ease-in-out;
+      user-select: none;
+      -webkit-user-drag: none;
+      will-change: transform, opacity;
+    }
+    .sketch.visible,
+    .sketch.bubble {
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    .sketch.visible {
+      opacity: 0.88;
+    }
+    .sketch.bubble:hover,
+    .sketch.float:hover {
+      animation-play-state: paused;
+    }
+    .sketch.interactive {
+      transition: opacity 1.1s ease-in-out, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .sketch.bubble {
+      animation: sketch-bubble var(--dur, 2.8s) cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
+    }
+    .sketch.float {
+      animation: sketch-float var(--float-dur, 4.8s) ease-in-out infinite;
+    }
+
+    @keyframes sketch-bubble {
+      0%   { transform: rotate(var(--rot)) scale(0.25); opacity: 0; }
+      35%  { transform: rotate(var(--rot)) scale(1.06); opacity: 0.88; }
+      72%  { transform: rotate(calc(var(--rot) + 3deg)) scale(1.02); opacity: 0.85; }
+      90%  { transform: rotate(calc(var(--rot) - 3deg)) scale(1.22); opacity: 0.45; }
+      100% { transform: rotate(calc(var(--rot) - 5deg)) scale(1.32); opacity: 0; }
+    }
+
+    @keyframes sketch-float {
+      0%, 100% { transform: translate3d(0px, 0px, 0) rotate(var(--rot)); }
+      33%      { transform: translate3d(var(--sway-x, 10px), var(--sway-y, -14px), 0) rotate(calc(var(--rot) + 3deg)); }
+      66%      { transform: translate3d(calc(var(--sway-x, 10px) * -0.7), calc(var(--sway-y, -14px) * 0.5), 0) rotate(calc(var(--rot) - 3deg)); }
+    }
+
+    #artwork {
+      position: relative;
+      z-index: 5;
+      max-height: 76vh; max-width: 78vw; object-fit: contain;
+      user-select: none; -webkit-user-drag: none;
+      cursor: pointer;
+    }
+    #caption {
+      position: fixed; bottom: 0; left: 0; padding: 28px 36px; margin: 0;
+      font-size: var(--caption-size); font-style: italic; color: var(--ink);
+      pointer-events: none;
+      z-index: 10;
+    }
+    .arrow {
+      position: fixed; top: 50%; transform: translateY(-50%);
+      background: none; border: none; cursor: pointer; padding: 16px;
+      color: var(--ink); opacity: 0.78; transition: color .18s, opacity .18s;
+      z-index: 10;
+    }
+    .arrow:hover { color: var(--ink-strong); opacity: 1; }
+    #prev { left: 16px; } #next { right: 16px; }
+
+    /* Pages dédiées (peintures & dessins) */
+    #view-detail,
+    #view-sketch {
+      display: none;
+      width: 100%; height: 100dvh;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 88px 36px 76px;
+      position: relative;
+    }
+    #view-detail.active,
+    #view-sketch.active { display: flex; }
+
+    #detail-artwork {
+      max-height: 66vh; max-width: 82vw; object-fit: contain;
+      user-select: none; -webkit-user-drag: none;
+    }
+    #sketch-detail-img {
+      max-height: 60vh; max-width: 78vw; object-fit: contain;
+      mix-blend-mode: multiply;
+      filter: grayscale(1) contrast(1.45);
+      opacity: 0.92;
+      user-select: none; -webkit-user-drag: none;
+    }
+    .detail-bar {
+      margin-top: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      text-align: center;
+      max-width: 460px;
+    }
+    #detail-caption,
+    #sketch-detail-note {
+      margin: 0;
+      font-size: var(--caption-size);
+      font-style: italic;
+      color: var(--ink);
+      line-height: 1.6;
+    }
+    #sketch-detail-note:empty {
+      display: none;
+    }
+    #sketch-detail-rank {
+      margin: 0;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+    .inquire-btn {
+      font-size: 12.5px;
+      color: var(--ink);
+      text-decoration: none;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.3);
+      padding-bottom: 2px;
+      transition: color .2s, border-color .2s;
+    }
+    .inquire-btn:hover {
+      color: var(--ink-strong);
+      border-bottom-color: rgba(0, 0, 0, 0.85);
+    }
+    .detail-back-btn {
+      position: fixed; bottom: 0; left: 0; padding: 28px 36px;
+      background: none; border: none; cursor: pointer;
+      font: inherit; font-size: var(--caption-size); color: var(--ink-muted);
+      transition: color .2s;
+    }
+    .detail-back-btn:hover { color: var(--ink-strong); }
+
+    section.page {
+      display: none; height: 100dvh; overflow-y: auto;
+      padding: 130px 36px 96px; font-size: var(--body-size); line-height: 1.75;
+    }
+    section.page.active { display: block; }
+    .col { max-width: 560px; }
+    .meta { font-size: 13px; color: var(--ink-muted); margin: 0 0 28px; }
+    .bio-text p { margin: 0 0 18px; }
+    .label { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; opacity: 0.45; margin: 40px 0 12px; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { margin-bottom: 8px; }
+    a { color: var(--ink-strong); text-decoration: none; border-bottom: 1px solid rgba(0,0,0,0.25); padding-bottom: 1px; }
+    a:hover { border-bottom-color: rgba(0,0,0,0.85); }
+    .back { margin-top: 52px; background: none; border: none; padding: 0; font: inherit; font-size: 12px; color: var(--ink-muted); cursor: pointer; }
+    .back:hover { color: var(--ink-strong); }
+    .hidden { display: none !important; }
+    @media (max-width: 640px) {
+      header { gap: 24px; padding: 20px; }
+      #caption, .detail-back-btn { padding: 20px; }
+      #prev { left: 2px; } #next { right: 2px; }
+      #artwork { max-height: 68vh; max-width: 84vw; }
+      #detail-artwork { max-height: 58vh; max-width: 88vw; }
+      #sketch-detail-img { max-height: 54vh; max-width: 86vw; }
+      section.page { padding: 100px 20px 72px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <button id="btn-gallery" class="active">Matthieu Lonjon</button>
+    <button id="btn-bio">Bio</button>
+    <button id="btn-contact">Contact</button>
+  </header>
+
+  <main id="view-gallery">
+    <div id="sketch-layer" aria-hidden="true"></div>
+    <button id="prev" class="arrow" aria-label="Œuvre précédente">
+      <svg width="24" height="60" viewBox="0 0 24 60" fill="none"><path d="M18.2 3.5C13.8 12.6 9.1 21.3 5.2 30.1C9.4 38.8 14.1 47.4 18.4 56.5" stroke="currentColor" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <img id="artwork" src="" alt="Matthieu Lonjon" decoding="sync" title="Voir l'œuvre" />
+    <button id="next" class="arrow" aria-label="Œuvre suivante">
+      <svg width="24" height="60" viewBox="0 0 24 60" fill="none"><path d="M5.8 3.5C10.2 12.6 14.9 21.3 18.8 30.1C14.6 38.8 9.9 47.4 5.6 56.5" stroke="currentColor" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <p id="caption"></p>
+  </main>
+
+  <section id="view-detail" aria-label="Détail de l'œuvre">
+    <img id="detail-artwork" src="" alt="" decoding="sync" />
+    <div class="detail-bar">
+      <p id="detail-caption"></p>
+      <a id="detail-inquire" class="inquire-btn" href="#">Ask for inquiries</a>
+    </div>
+    <button id="detail-back" class="detail-back-btn" type="button">← Retour</button>
+  </section>
+
+  <section id="view-sketch" aria-label="Détail du dessin">
+    <img id="sketch-detail-img" src="" alt="Dessin — Matthieu Lonjon" decoding="sync" />
+    <div class="detail-bar">
+      <p id="sketch-detail-rank"></p>
+      <p id="sketch-detail-note"></p>
+      <a id="sketch-download" class="inquire-btn" href="#" download>Télécharger ce dessin</a>
+    </div>
+    <button id="sketch-back" class="detail-back-btn" type="button">← Retour</button>
+  </section>
+
+  <section id="view-bio" class="page">
+    <div class="col">
+      <p class="meta">Né en 2001, vit et travaille à Paris.</p>
+      <div class="bio-text">
+        <p>Autodidacte, Matthieu Lonjon développe une pratique plurielle où l'art devient un moyen d'explorer des thèmes aussi variés que la spiritualité, la beauté, l'ornement, l'histoire et la société, en particulier celle de sa propre génération.</p>
+        <p>Inspiré aussi bien par le pop-art que par le renouveau figuratif de la peinture contemporaine ou l'imagerie médiévale occidentale, il envisage la fabrication d'images comme l'expression d'un imaginaire global, capable autant d'inspirer que d'inviter à une réflexion sur soi et sur les autres.</p>
+        <p>Ayant vécu dans de nombreuses régions de France, il a toujours gardé le dessin comme point d'ancrage. En parallèle de ses études à Lille, il commence la peinture et réalise des live paintings pour des événements musicaux organisés par ses amis. Il s'installe à Paris en 2023 pour suivre un master en marché de l'art, à l'issue duquel il intègre une résidence de six mois au 59 Rivoli. Cette période lui permet de se consacrer entièrement à la peinture et débouche sur son exposition personnelle <em>On ne voit bien qu'avec le cœur</em>, sous le commissariat de Laura Servel à la Galerie Le Cerisier à Paris.</p>
+        <p>En parallèle de son travail d'atelier, il participe également à des projets d'expositions et à la production d'événements culturels, tels que <em>Sunday Funday</em>.</p>
+      </div>
+
+      <p class="label">Exposition personnelle</p>
+      <ul>
+        <li>2026 — <em>On ne voit bien qu'avec le cœur</em>, Galerie Le Cerisier, Paris (commissariat : Laura Servel)</li>
+      </ul>
+
+      <p class="label">Exposition collective</p>
+      <ul>
+        <li>2025 — <em>Expression Libre</em>, Galerie du 59 Rivoli, Paris</li>
+      </ul>
+
+      <p class="label">Résidence</p>
+      <ul>
+        <li>2025 — Résidence de 6 mois au 59 Rivoli, Paris</li>
+      </ul>
+
+      <p class="label">Événements</p>
+      <ul>
+        <li>2025 — Live painting, FreeMousse Festival</li>
+        <li>2024 — Live painting pour La Fusée, Quai de la Photo, Paris</li>
+      </ul>
+
+      <p class="label">Expériences professionnelles</p>
+      <ul>
+        <li>2025 — Stagiaire, A4 Arts Foundation, Le Cap</li>
+        <li>2023 — Stagiaire, Galerie Sultana, Paris</li>
+      </ul>
+
+      <button class="back" onclick="nav('gallery')">← Retour aux peintures</button>
+    </div>
+  </section>
+
+  <section id="view-contact" class="page">
+    <div class="col">
+      <p><a href="mailto:matthieulonjon4@gmail.com">matthieulonjon4@gmail.com</a></p>
+      <p><a href="https://instagram.com/matthieu_lonjon" target="_blank" rel="noopener">@matthieu_lonjon</a></p>
+      <p style="margin-top: 32px; opacity: 0.7;">Paris, France</p>
+      <p style="opacity: 0.65;">Pour toute demande d’acquisition, de dossier ou de visite d’atelier, merci d’écrire par email.</p>
+      <button class="back" onclick="nav('gallery')">← Retour aux peintures</button>
+    </div>
+  </section>
+
+  <script>
+    const EMAIL = "matthieulonjon4@gmail.com";
+
+    const artworks = [
+      { src: "photos/As the world crumble.jpeg", caption: "As the world crumble, 2025" },
+      { src: "photos/At Night, 2025.jpg", caption: "At Night, 2025" },
+      { src: "photos/Dance Iteration 5, 2026.jpeg", caption: "Dance Iteration 5, 2026" },
+      { src: "photos/Dancer, 2025.jpg", caption: "Dancer, 2025" },
+      { src: "photos/Drawing, 2023.jpg", caption: "Drawing, 2023" },
+      { src: "photos/Drawing, 2025.jpg", caption: "Drawing, 2025" },
+      { src: "photos/High Flying Bird, 2025.jpg", caption: "High Flying Bird, 2025" },
+      { src: "photos/Jeune homme au bouquet de fleur, 2025.JPG", caption: "Jeune homme au bouquet de fleur, 2025" },
+      { src: "photos/Le lecteur, 2025.jpg", caption: "Le lecteur, 2025" },
+      { src: "photos/Pole Volter.jpeg", caption: "Pole Volter" },
+      { src: "photos/Prometheus, 2026.jpg", caption: "Prometheus, 2026" },
+      { src: "photos/Robert Mapplethore getting his nipple pierced, 2025.jpg", caption: "Robert Mapplethorpe getting his nipple pierced, 2025" },
+      { src: "photos/Self-Portrait as an artist, 2025.jpeg", caption: "Self-Portrait as an artist, 2025" },
+      { src: "photos/The Door, 2026.jpeg", caption: "The Door, 2026" },
+      { src: "photos/The Night Was Now Full Of Regrets, 2026.jpeg", caption: "The Night Was Now Full Of Regrets, 2026" },
+      { src: "photos/Two figures standing, 2025.PNG", caption: "Two figures standing, 2025" },
+      { src: "photos/Two States of Mind, 2026.jpeg", caption: "Two States of Mind, 2026" },
+      { src: "photos/Untitled, 2025.jpeg", caption: "Untitled, 2025" },
+      { src: "photos/Untitled, 2026.jpeg", caption: "Untitled, 2026" },
+      { src: "photos/Wake Up Young Fellows, 2026.jpeg", caption: "Wake Up Young Fellows, 2026" }
+    ];
+
+    /*
+      Rangs de rareté (rank: 1, 2, 3 ou 4).
+      Si rank est laissé vide (null), il est attribué automatiquement selon le ratio 40% / 30% / 20% / 10%.
+    */
+    const sketches = [
+      { src: "dessins/IMG_2994.jpg", note: "", rank: null },
+      { src: "dessins/IMG_2995.jpg", note: "", rank: null },
+      { src: "dessins/IMG_2996.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3004.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3013.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3019.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3022.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3023.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3024.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3028.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3031.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3032.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3035.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3036.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3037.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3038.jpg", note: "", rank: null },
+      { src: "dessins/IMG_3041.jpg", note: "", rank: null }
+    ];
+
+    const RANK_CONFIG = {
+      1: { label: "Rang I", ratio: 0.40, spawnWeight: 0.54 },
+      2: { label: "Rang II", ratio: 0.30, spawnWeight: 0.28 },
+      3: { label: "Rang III · Rare", ratio: 0.20, spawnWeight: 0.13 },
+      4: { label: "Rang IV · Très rare", ratio: 0.10, spawnWeight: 0.05 }
+    };
+
+    // Attribution proportionnelle stable pour tous les dessins sans rang manuel
+    function initializeSketchRanks(list) {
+      const unassigned = list.filter(s => ![1, 2, 3, 4].includes(s.rank));
+      const total = unassigned.length;
+      if (total === 0) return;
+
+      const c1 = Math.round(total * RANK_CONFIG[1].ratio);
+      const c2 = Math.round(total * RANK_CONFIG[2].ratio);
+      const c3 = Math.round(total * RANK_CONFIG[3].ratio);
+      const c4 = Math.max(0, total - c1 - c2 - c3);
+
+      const pool = [
+        ...Array(c1).fill(1),
+        ...Array(c2).fill(2),
+        ...Array(c3).fill(3),
+        ...Array(c4).fill(4)
+      ];
+
+      unassigned.forEach((item, idx) => {
+        item.rank = pool[idx] ?? 1;
+      });
+    }
+
+    initializeSketchRanks(sketches);
+
+    let bag = [];
+    let history = [];
+    let pos = -1;
+    let currentView = 'gallery';
+    let renderToken = 0;
+
+    const cache = new Map();
+    const img = document.getElementById('artwork');
+    const cap = document.getElementById('caption');
+    const detailImg = document.getElementById('detail-artwork');
+    const detailCap = document.getElementById('detail-caption');
+    const detailInquire = document.getElementById('detail-inquire');
+    const sketchDetailImg = document.getElementById('sketch-detail-img');
+    const sketchDetailRank = document.getElementById('sketch-detail-rank');
+    const sketchDetailNote = document.getElementById('sketch-detail-note');
+    const sketchDownload = document.getElementById('sketch-download');
+    const sketchLayer = document.getElementById('sketch-layer');
+
+    function tryLoad(url) {
+      return new Promise((resolve, reject) => {
+        const loader = new Image();
+        loader.src = encodeURI(url);
+        if (loader.decode) {
+          loader.decode().then(() => resolve(loader.src)).catch(() => {
+            if (loader.complete && loader.naturalWidth > 0) resolve(loader.src);
+            else reject();
+          });
+        } else {
+          loader.onload = () => resolve(loader.src);
+          loader.onerror = reject;
+        }
+      });
+    }
+
+    function loadArtwork(src) {
+      if (cache.has(src)) return cache.get(src);
+      const base = src.replace(/\.[^.]+$/, '');
+      const candidates = [src, `${base}.jpeg`, `${base}.jpg`, `${base}.JPG`, `${base}.PNG`, `${base}.png`];
+      const unique = [...new Set(candidates)];
+
+      const promise = unique.reduce(
+        (chain, url) => chain.catch(() => tryLoad(url)),
+        Promise.reject()
+      );
+      cache.set(src, promise);
+      return promise;
+    }
+
+    function preloadUpcoming() {
+      const toPreload = [];
+      for (let i = 1; i <= 2; i++) {
+        if (history[pos + i] !== undefined) toPreload.push(history[pos + i]);
+      }
+      for (let i = 0; i < 5 && i < bag.length; i++) {
+        toPreload.push(bag[i]);
+      }
+      if (pos > 0) toPreload.push(history[pos - 1]);
+
+      toPreload.forEach(idx => {
+        const item = artworks[idx];
+        if (item) loadArtwork(item.src).catch(() => {});
+      });
+    }
+
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function refillBag(avoidIdx) {
+      const indices = artworks.map((_, i) => i);
+      let s = shuffle(indices);
+      if (indices.length > 1 && avoidIdx !== null && s[0] === avoidIdx) {
+        const swap = 1 + Math.floor(Math.random() * (s.length - 1));
+        [s[0], s[swap]] = [s[swap], s[0]];
+      }
+      bag = s;
+    }
+
+    async function render() {
+      const item = artworks[history[pos]];
+      if (!item) return;
+      const token = ++renderToken;
+
+      try {
+        const resolvedSrc = await loadArtwork(item.src);
+        if (token !== renderToken) return;
+        img.src = resolvedSrc;
+        img.alt = item.caption;
+        cap.textContent = item.caption;
+      } catch {
+        if (token !== renderToken) return;
+        cap.textContent = item.caption;
+      }
+
+      preloadUpcoming();
+    }
+
+    function openDetail() {
+      const item = artworks[history[pos]];
+      if (!item) return;
+      detailImg.src = img.src;
+      detailImg.alt = item.caption;
+      detailCap.textContent = item.caption;
+
+      const subject = encodeURIComponent(`Inquiry — ${item.caption}`);
+      const body = encodeURIComponent(`Bonjour,\n\nJe suis intéressé par cette œuvre (${item.caption}).\n\n`);
+      detailInquire.href = `mailto:${EMAIL}?subject=${subject}&body=${body}`;
+
+      nav('detail');
+    }
+
+    function openSketchDetail(resolvedSrc, sketchItem) {
+      const rankInfo = RANK_CONFIG[sketchItem.rank] || RANK_CONFIG[1];
+      const baseName = sketchItem.src.split('/').pop().replace(/\.[^.]+$/, '');
+      sketchDetailImg.src = resolvedSrc;
+      sketchDetailRank.textContent = rankInfo.label;
+      sketchDetailNote.textContent = sketchItem.note || "";
+      sketchDownload.href = resolvedSrc;
+      sketchDownload.download = `Matthieu_Lonjon_${baseName}_Rang${sketchItem.rank}.jpg`;
+      nav('sketch');
+    }
+
+    function next() {
+      if (artworks.length <= 1) return;
+      nudgeInteractiveSketches();
+      if (pos < history.length - 1) { pos++; render(); return; }
+      const cur = history[pos] ?? null;
+      if (bag.length === 0) refillBag(cur);
+      history.push(bag.shift());
+      if (history.length > 120) history.shift();
+      pos = history.length - 1;
+      render();
+    }
+
+    function prev() {
+      if (artworks.length <= 1) return;
+      nudgeInteractiveSketches();
+      if (pos > 0) { pos--; render(); return; }
+      const cur = history[0] ?? null;
+      const others = artworks.map((_, i) => i).filter(i => i !== cur);
+      history.unshift(others[Math.floor(Math.random() * others.length)]);
+      pos = 0;
+      render();
+    }
+
+    function nav(v) {
+      currentView = v;
+      document.getElementById('view-gallery').classList.toggle('hidden', v !== 'gallery');
+      document.getElementById('view-detail').classList.toggle('active', v === 'detail');
+      document.getElementById('view-sketch').classList.toggle('active', v === 'sketch');
+      document.getElementById('view-bio').classList.toggle('active', v === 'bio');
+      document.getElementById('view-contact').classList.toggle('active', v === 'contact');
+      ['gallery','bio','contact'].forEach(k => {
+        const isActive = k === v || (k === 'gallery' && (v === 'detail' || v === 'sketch'));
+        document.getElementById('btn-'+k).classList.toggle('active', isActive);
+      });
+    }
+
+    /* --- Moteur des dessins vivants avec rareté pondérée --- */
+    const activeSketches = new Set();
+    let lastInteractiveTime = Date.now();
+    let lastMouse = { x: null, y: null };
+
+    function nextSketchItem() {
+      const tiers = [1, 2, 3, 4]
+        .map(rank => ({
+          rank,
+          weight: RANK_CONFIG[rank].spawnWeight,
+          items: sketches.filter(s => s.rank === rank)
+        }))
+        .filter(t => t.items.length > 0);
+
+      if (tiers.length === 0) return sketches[0];
+
+      const totalWeight = tiers.reduce((sum, t) => sum + t.weight, 0);
+      let roll = Math.random() * totalWeight;
+      let chosenTier = tiers[0];
+
+      for (const tier of tiers) {
+        roll -= tier.weight;
+        if (roll <= 0) {
+          chosenTier = tier;
+          break;
+        }
+      }
+
+      const activeSrcs = new Set([...activeSketches].map(s => s.src));
+      const fresh = chosenTier.items.filter(item => !activeSrcs.has(item.src));
+      const pool = fresh.length > 0 ? fresh : chosenTier.items;
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    function pickPosition(size, nearCursor) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const pad = 18;
+
+      if (nearCursor && lastMouse.x !== null && lastMouse.y !== null) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 65 + Math.random() * 105;
+        const rawX = lastMouse.x + Math.cos(angle) * dist - size / 2;
+        const rawY = lastMouse.y + Math.sin(angle) * dist - size / 2;
+        return {
+          x: Math.max(pad, Math.min(w - size - pad, rawX)),
+          y: Math.max(64, Math.min(h - size - pad, rawY))
+        };
+      }
+
+      const rect = img.getBoundingClientRect();
+      const hasArtwork = rect.width > 0 && rect.height > 0;
+
+      if (hasArtwork && Math.random() < 0.20) {
+        const x = rect.left + Math.random() * Math.max(1, rect.width - size);
+        const y = rect.top + Math.random() * Math.max(1, rect.height - size);
+        return {
+          x: Math.max(pad, Math.min(w - size - pad, x)),
+          y: Math.max(pad, Math.min(h - size - pad, y))
+        };
+      }
+
+      if (hasArtwork) {
+        const zones = [];
+        if (rect.left > size * 0.7) {
+          zones.push({ xMin: pad, xMax: Math.max(pad, rect.left - size * 0.75), yMin: 68, yMax: Math.max(80, h - size - 56) });
+        }
+        if (w - rect.right > size * 0.7) {
+          zones.push({ xMin: Math.min(w - size - pad, rect.right - size * 0.25), xMax: w - size - pad, yMin: 24, yMax: Math.max(60, h - size - 24) });
+        }
+        if (rect.top > size * 0.5) {
+          zones.push({ xMin: pad, xMax: Math.max(pad, w - size - pad), yMin: 16, yMax: Math.max(24, rect.top - size * 0.45) });
+        }
+        if (h - rect.bottom > size * 0.5) {
+          zones.push({ xMin: pad, xMax: Math.max(pad, w - size - pad), yMin: Math.min(h - size - pad, rect.bottom - size * 0.2), yMax: h - size - pad });
+        }
+        if (zones.length > 0) {
+          const z = zones[Math.floor(Math.random() * zones.length)];
+          return {
+            x: z.xMin + Math.random() * Math.max(1, z.xMax - z.xMin),
+            y: z.yMin + Math.random() * Math.max(1, z.yMax - z.yMin)
+          };
+        }
+      }
+
+      return {
+        x: pad + Math.random() * Math.max(1, w - size - pad * 2),
+        y: pad + Math.random() * Math.max(1, h - size - pad * 2)
+      };
+    }
+
+    async function spawnSketch() {
+      const maxSimultaneous = window.innerWidth < 640 ? 2 : 3;
+      if (currentView !== 'gallery' || activeSketches.size >= maxSimultaneous) return;
+
+      const sketchItem = nextSketchItem();
+      let resolved;
+      try {
+        resolved = await loadArtwork(sketchItem.src);
+      } catch {
+        return;
+      }
+      if (currentView !== 'gallery' || activeSketches.size >= maxSimultaneous) return;
+
+      const el = document.createElement('img');
+      el.src = resolved;
+      el.alt = 'Voir le dessin';
+      el.className = 'sketch';
+      el.onclick = (e) => {
+        e.stopPropagation();
+        openSketchDetail(resolved, sketchItem);
+      };
+
+      const now = Date.now();
+      const canSpawnInteractive = (now - lastInteractiveTime) >= 20000;
+      let mode;
+      if (canSpawnInteractive) {
+        mode = 'interactive';
+        lastInteractiveTime = now;
+      } else {
+        const ambientModes = ['bubble', 'float', 'wander', 'soft'];
+        mode = ambientModes[Math.floor(Math.random() * ambientModes.length)];
+      }
+
+      const size = window.innerWidth < 640
+        ? 95 + Math.random() * 48
+        : 125 + Math.random() * 90;
+
+      const { x, y } = pickPosition(size, mode === 'interactive');
+      const baseRot = (Math.random() - 0.5) * 20;
+      const factor = (Math.random() > 0.5 ? 1 : -1) * (12 + Math.random() * 18);
+
+      el.style.width = `${Math.round(size)}px`;
+      el.style.left = `${Math.round(x)}px`;
+      el.style.top = `${Math.round(y)}px`;
+      el.style.setProperty('--rot', `${baseRot.toFixed(1)}deg`);
+
+      let life = 4800 + Math.random() * 3800;
+
+      if (mode === 'bubble') {
+        const dur = 2.2 + Math.random() * 1.4;
+        el.style.setProperty('--dur', `${dur.toFixed(2)}s`);
+        el.classList.add('bubble');
+        life = dur * 1000 + 80;
+      } else if (mode === 'float') {
+        const floatDur = 4.2 + Math.random() * 2.6;
+        const swayX = (Math.random() > 0.5 ? 1 : -1) * (8 + Math.random() * 12);
+        const swayY = -(10 + Math.random() * 16);
+        el.style.setProperty('--float-dur', `${floatDur.toFixed(2)}s`);
+        el.style.setProperty('--sway-x', `${swayX.toFixed(1)}px`);
+        el.style.setProperty('--sway-y', `${swayY.toFixed(1)}px`);
+        el.classList.add('float');
+        life = 5500 + Math.random() * 4000;
+      } else if (mode === 'wander') {
+        life = 6000 + Math.random() * 4000;
+        const driftX = (Math.random() - 0.5) * 120;
+        const driftY = (Math.random() - 0.5) * 140;
+        const endRot = baseRot + (Math.random() - 0.5) * 18;
+        el.style.transform = `translate3d(0px, 0px, 0) rotate(${baseRot.toFixed(1)}deg)`;
+        el.style.transition = `opacity 1.1s ease-in-out, transform ${(life / 1000).toFixed(2)}s ease-in-out`;
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            el.style.transform = `translate3d(${driftX.toFixed(1)}px, ${driftY.toFixed(1)}px, 0) rotate(${endRot.toFixed(1)}deg)`;
+          });
+        });
+      } else if (mode === 'interactive') {
+        el.classList.add('interactive');
+        el.style.transform = `rotate(${baseRot.toFixed(1)}deg)`;
+        life = 5500 + Math.random() * 3500;
+      } else {
+        el.style.transform = `rotate(${baseRot.toFixed(1)}deg)`;
+        life = 4000 + Math.random() * 3200;
+      }
+
+      const record = { el, src: sketchItem.src, isInteractive: mode === 'interactive', baseRot, factor, nudgeX: 0, nudgeY: 0, nudgeRot: 0 };
+      activeSketches.add(record);
+      sketchLayer.appendChild(el);
+
+      if (mode !== 'bubble') {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => el.classList.add('visible'));
+        });
+        setTimeout(() => el.classList.remove('visible'), Math.max(1200, life - 1150));
+      }
+
+      setTimeout(() => {
+        el.remove();
+        activeSketches.delete(record);
+      }, life);
+    }
+
+    function scheduleNextSketch() {
+      const delay = 1800 + Math.random() * 2600;
+      setTimeout(() => {
+        spawnSketch();
+        scheduleNextSketch();
+      }, delay);
+    }
+
+    function nudgeInteractiveSketches() {
+      activeSketches.forEach(s => {
+        if (!s.isInteractive) return;
+        s.nudgeX = (Math.random() - 0.5) * 20;
+        s.nudgeY = (Math.random() - 0.5) * 18;
+        s.nudgeRot = (Math.random() - 0.5) * 10;
+        s.el.style.transform = `translate3d(${s.nudgeX.toFixed(1)}px, ${s.nudgeY.toFixed(1)}px, 0) rotate(${(s.baseRot + s.nudgeRot).toFixed(1)}deg)`;
+      });
+    }
+
+    window.addEventListener('mousemove', e => {
+      lastMouse.x = e.clientX;
+      lastMouse.y = e.clientY;
+      if (currentView !== 'gallery' || activeSketches.size === 0) return;
+      const nx = (e.clientX / window.innerWidth) - 0.5;
+      const ny = (e.clientY / window.innerHeight) - 0.5;
+      activeSketches.forEach(s => {
+        if (!s.isInteractive) return;
+        const dx = nx * s.factor + s.nudgeX;
+        const dy = ny * s.factor + s.nudgeY;
+        const rot = s.baseRot + s.nudgeRot + nx * 6;
+        s.el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg)`;
+      });
+    }, { passive: true });
+
+    document.getElementById('btn-gallery').onclick = () => nav('gallery');
+    document.getElementById('btn-bio').onclick = () => nav('bio');
+    document.getElementById('btn-contact').onclick = () => nav('contact');
+    document.getElementById('prev').onclick = prev;
+    document.getElementById('next').onclick = next;
+    img.onclick = openDetail;
+    document.getElementById('detail-back').onclick = () => nav('gallery');
+    document.getElementById('sketch-back').onclick = () => nav('gallery');
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && currentView !== 'gallery') nav('gallery');
+      if (currentView !== 'gallery') return;
+      if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); next(); }
+      if (e.key === 'ArrowLeft') prev();
+    });
+
+    let sx = 0;
+    window.addEventListener('touchstart', e => sx = e.changedTouches[0].screenX, { passive: true });
+    window.addEventListener('touchend', e => {
+      if (currentView !== 'gallery') return;
+      const dx = e.changedTouches[0].screenX - sx;
+      if (Math.abs(dx) > 40) dx < 0 ? next() : prev();
+    }, { passive: true });
+
+    refillBag(null);
+    history.push(bag.shift());
+    pos = 0;
+    render();
+    setTimeout(spawnSketch, 700);
+    scheduleNextSketch();
+  </script>
+</body>
+</html>
